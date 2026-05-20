@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Live">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>Live</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --red: #FF2D55;
+    --pink: #FF375F;
+    --safe-top: env(safe-area-inset-top, 44px);
+    --safe-bottom: env(safe-area-inset-bottom, 34px);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #000;
+    font-family: 'DM Sans', sans-serif;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  #app { width: 100%; height: 100%; position: relative; }
+
+  /* ── CAMERA ── */
+  #cam {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+    display: block;
+    background: #111;
+  }
+  #cam-off {
+    width: 100%; height: 100%;
+    display: none;
+    align-items: center; justify-content: center;
+    flex-direction: column; gap: 12px;
+    color: #555; font-size: 14px;
+  }
+  #cam-off svg { opacity: 0.4; }
+
+  /* ── OVERLAYS ── */
+  #overlay {
+    position: absolute; inset: 0;
+    pointer-events: none;
+    display: flex; flex-direction: column;
+  }
+
+  /* top bar */
+  .top-bar {
+    padding-top: calc(var(--safe-top) + 10px);
+    padding-left: 16px; padding-right: 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    pointer-events: all;
+  }
+  .live-pill {
+    background: var(--red);
+    color: #fff; font-size: 12px; font-weight: 600;
+    padding: 5px 12px; border-radius: 20px;
+    display: flex; align-items: center; gap: 5px;
+    letter-spacing: 0.5px;
+  }
+  .live-dot { width: 6px; height: 6px; background: #fff; border-radius: 50%; animation: blink 1s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+  .viewers-pill {
+    background: rgba(0,0,0,0.45);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #fff; font-size: 12px; font-weight: 500;
+    padding: 5px 12px; border-radius: 20px;
+    display: flex; align-items: center; gap: 5px;
+  }
+  .close-btn {
+    background: rgba(0,0,0,0.45);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border: none; color: #fff; width: 34px; height: 34px;
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; pointer-events: all;
+  }
+
+  /* hearts */
+  #hearts-layer {
+    position: absolute;
+    right: 16px; bottom: 200px;
+    width: 44px; height: 260px;
+    pointer-events: none; overflow: visible;
+  }
+  .heart {
+    position: absolute; bottom: 0;
+    font-size: 24px;
+    animation: floatHeart 2.8s ease-out forwards;
+    opacity: 0;
+  }
+  @keyframes floatHeart {
+    0%   { transform: translateY(0)   scale(0.8) rotate(-10deg); opacity: 1; }
+    30%  { transform: translateY(-60px) scale(1.1) rotate(8deg);  opacity: 1; }
+    70%  { transform: translateY(-160px) scale(1) rotate(-5deg); opacity: 0.6; }
+    100% { transform: translateY(-240px) scale(0.8) rotate(5deg); opacity: 0; }
+  }
+
+  /* bottom area */
+  .bottom-area {
+    margin-top: auto;
+    padding-bottom: calc(var(--safe-bottom) + 8px);
+    pointer-events: all;
+    display: flex; flex-direction: column; gap: 0;
+  }
+
+  /* chat messages */
+  #chat-feed {
+    padding: 0 14px 12px;
+    display: flex; flex-direction: column; gap: 5px;
+    max-height: 200px; overflow: hidden;
+  }
+  .chat-msg {
+    display: inline-flex; align-self: flex-start;
+    align-items: center; gap: 7px;
+    background: rgba(0,0,0,0.45);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    padding: 7px 12px; border-radius: 20px;
+    animation: msgIn 0.35s cubic-bezier(0.34,1.56,0.64,1) both;
+    max-width: 82%;
+  }
+  @keyframes msgIn { from{opacity:0;transform:translateY(10px) scale(0.9)} to{opacity:1;transform:none} }
+  .msg-avatar {
+    width: 22px; height: 22px; border-radius: 50%;
+    font-size: 9px; font-weight: 600; color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0;
+  }
+  .msg-name { font-size: 12px; font-weight: 600; }
+  .msg-text { font-size: 13px; color: rgba(255,255,255,0.92); }
+
+  /* viewer joined toast */
+  #join-toast {
+    position: absolute; top: calc(var(--safe-top) + 60px); left: 16px;
+    background: rgba(0,0,0,0.5);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    color: #fff; font-size: 12px; padding: 7px 14px;
+    border-radius: 20px; display: flex; align-items: center; gap: 7px;
+    opacity: 0; transform: translateX(-10px);
+    transition: opacity 0.3s, transform 0.3s;
+    pointer-events: none;
+  }
+  #join-toast.show { opacity: 1; transform: none; }
+  .toast-avatar {
+    width: 20px; height: 20px; border-radius: 50%;
+    font-size: 9px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+  }
+
+  /* controls bar */
+  .ctrl-bar {
+    padding: 0 16px 4px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .ctrl-btn {
+    width: 48px; height: 48px; border-radius: 50%;
+    border: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(255,255,255,0.15);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    color: #fff; transition: transform 0.1s, background 0.15s;
+    -webkit-touch-callout: none;
+  }
+  .ctrl-btn:active { transform: scale(0.88); }
+  .ctrl-btn.off { background: rgba(255,255,255,0.08); opacity: 0.5; }
+  .ctrl-btn.danger { background: var(--red); }
+  .ctrl-btn.danger:active { background: #c41; }
+  .heart-btn { margin-left: auto; }
+  .heart-btn:active { transform: scale(1.2); }
+
+  /* stats strip */
+  .stats-strip {
+    display: flex; gap: 8px; padding: 8px 16px 0;
+    overflow-x: auto; -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .stats-strip::-webkit-scrollbar { display: none; }
+  .stat-chip {
+    background: rgba(255,255,255,0.12);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border-radius: 14px; padding: 5px 12px;
+    display: flex; flex-direction: column; align-items: center;
+    min-width: 58px; flex-shrink: 0;
+  }
+  .stat-val { font-size: 16px; font-weight: 600; color: #fff; }
+  .stat-lbl { font-size: 10px; color: rgba(255,255,255,0.55); }
+
+  /* timer */
+  .timer-badge {
+    position: absolute; top: calc(var(--safe-top) + 10px); left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.4);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    color: #fff; font-size: 13px; font-weight: 500;
+    padding: 4px 12px; border-radius: 16px;
+    pointer-events: none;
+  }
+
+  /* START SCREEN */
+  #start-screen {
+    position: absolute; inset: 0;
+    background: linear-gradient(160deg, #1a0010 0%, #000 60%);
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 0; z-index: 20;
+    padding-bottom: calc(var(--safe-bottom) + 20px);
+    padding-top: calc(var(--safe-top) + 20px);
+  }
+  .app-icon {
+    width: 80px; height: 80px;
+    background: var(--red);
+    border-radius: 22px;
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 20px;
+    box-shadow: 0 0 60px rgba(255,45,85,0.4);
+  }
+  .app-title { font-size: 32px; font-weight: 600; color: #fff; margin-bottom: 6px; }
+  .app-sub { font-size: 14px; color: rgba(255,255,255,0.45); margin-bottom: 48px; }
+  .go-live-btn {
+    background: var(--red);
+    color: #fff; border: none;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 17px; font-weight: 600;
+    padding: 18px 56px; border-radius: 32px;
+    cursor: pointer; letter-spacing: 0.2px;
+    box-shadow: 0 8px 32px rgba(255,45,85,0.45);
+    transition: transform 0.1s;
+  }
+  .go-live-btn:active { transform: scale(0.95); }
+  .pwa-hint {
+    position: absolute; bottom: calc(var(--safe-bottom) + 20px);
+    text-align: center; color: rgba(255,255,255,0.3);
+    font-size: 12px; padding: 0 40px; line-height: 1.5;
+  }
+
+  /* END SCREEN */
+  #end-screen {
+    position: absolute; inset: 0;
+    background: #000;
+    display: none; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 8px; z-index: 20;
+    padding: 40px 32px;
+    padding-top: calc(var(--safe-top) + 40px);
+    padding-bottom: calc(var(--safe-bottom) + 40px);
+  }
+  .end-icon { font-size: 56px; margin-bottom: 8px; }
+  .end-title { font-size: 26px; font-weight: 600; color: #fff; margin-bottom: 4px; }
+  .end-sub { font-size: 14px; color: rgba(255,255,255,0.4); margin-bottom: 32px; text-align: center; }
+  .end-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; max-width: 280px; margin-bottom: 36px; }
+  .end-stat { background: #111; border-radius: 16px; padding: 16px; text-align: center; }
+  .end-stat-val { font-size: 28px; font-weight: 600; color: #fff; }
+  .end-stat-lbl { font-size: 12px; color: rgba(255,255,255,0.4); margin-top: 2px; }
+  .replay-btn {
+    background: #fff; color: #000;
+    border: none; font-family: 'DM Sans', sans-serif;
+    font-size: 16px; font-weight: 600;
+    padding: 16px 48px; border-radius: 28px;
+    cursor: pointer;
+  }
+  .replay-btn:active { opacity: 0.8; }
+
+  /* gradient vignettes */
+  .vignette-top {
+    position: absolute; top: 0; left: 0; right: 0; height: 180px;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.55), transparent);
+    pointer-events: none;
+  }
+  .vignette-bottom {
+    position: absolute; bottom: 0; left: 0; right: 0; height: 280px;
+    background: linear-gradient(to top, rgba(0,0,0,0.7), transparent);
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- Camera -->
+  <video id="cam" autoplay muted playsinline></video>
+  <div id="cam-off">
+    <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3l18 18M10.066 10.066A2 2 0 0012 14a2 2 0 001.934-3.934M9 9H5a1 1 0 00-1 1v8a1 1 0 001 1h11M15 12.5V10a1 1 0 00-1-1H9.5M21 15.5V10l-3 2"/></svg>
+    <span>Камера недоступна</span>
+  </div>
+
+  <!-- Vignettes -->
+  <div class="vignette-top"></div>
+  <div class="vignette-bottom"></div>
+
+  <!-- Hearts -->
+  <div id="hearts-layer"></div>
+
+  <!-- Timer -->
+  <div class="timer-badge" id="timer-badge">0:00</div>
+
+  <!-- Join toast -->
+  <div id="join-toast">
+    <div class="toast-avatar" id="toast-av"></div>
+    <span id="toast-text"></span>
+  </div>
+
+  <!-- Overlay -->
+  <div id="overlay">
+    <div class="top-bar">
+      <div class="live-pill"><div class="live-dot"></div>LIVE</div>
+      <div class="viewers-pill">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span id="view-count">0</span>
+      </div>
+      <button class="close-btn" id="close-btn">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+
+    <div class="bottom-area">
+      <div id="chat-feed"></div>
+
+      <div class="stats-strip">
+        <div class="stat-chip"><div class="stat-val" id="s-viewers">0</div><div class="stat-lbl">зрителей</div></div>
+        <div class="stat-chip"><div class="stat-val" id="s-hearts">0</div><div class="stat-lbl">❤️</div></div>
+        <div class="stat-chip"><div class="stat-val" id="s-msgs">0</div><div class="stat-lbl">сообщ.</div></div>
+      </div>
+
+      <div class="ctrl-bar">
+        <button class="ctrl-btn" id="mic-btn" title="Микрофон">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0014 0M12 19v4M8 23h8"/></svg>
+        </button>
+        <button class="ctrl-btn" id="cam-btn" title="Камера">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+        </button>
+        <button class="ctrl-btn" id="flip-btn" title="Перевернуть">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 4v6h6M23 20v-6h-6"/><path d="M20.49 9A9 9 0 005.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 013.51 15"/></svg>
+        </button>
+        <button class="ctrl-btn danger" id="end-btn" title="Завершить">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+        <button class="ctrl-btn heart-btn" id="heart-btn" title="Сердечко">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" stroke="none"><path d="M20.84 4.61a5.5 5.5 0 00-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 00-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 000-7.78z"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start screen -->
+  <div id="start-screen">
+    <div class="app-icon">
+      <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8" fill="#fff" stroke="none"/></svg>
+    </div>
+    <div class="app-title">Live</div>
+    <div class="app-sub">Прямой эфир</div>
+    <button class="go-live-btn" id="go-live-btn">Начать эфир</button>
+    <div class="pwa-hint">
+      Добавь на экран: Safari → Поделиться → «На экран Домой»
+    </div>
+  </div>
+
+  <!-- End screen -->
+  <div id="end-screen">
+    <div class="end-icon">🎬</div>
+    <div class="end-title">Эфир завершён</div>
+    <div class="end-sub" id="end-sub">Спасибо всем, кто смотрел!</div>
+    <div class="end-stats">
+      <div class="end-stat"><div class="end-stat-val" id="e-viewers">0</div><div class="end-stat-lbl">зрителей</div></div>
+      <div class="end-stat"><div class="end-stat-val" id="e-hearts">0</div><div class="end-stat-lbl">сердечек</div></div>
+      <div class="end-stat"><div class="end-stat-val" id="e-msgs">0</div><div class="end-stat-lbl">сообщений</div></div>
+      <div class="end-stat"><div class="end-stat-val" id="e-time">0:00</div><div class="end-stat-lbl">длительность</div></div>
+    </div>
+    <button class="replay-btn" onclick="location.reload()">Новый эфир</button>
+  </div>
+
+</div>
+
+<script>
+const names = ["@sarah_k","@max.photo","@lena_art","@d.rover","@miko99","@yuki_j","@alex_f","@nina.s","@ko.tae","@vlad88","@diana_x","@rio.br","@sam.w","@anya_m","@luis.g","@park.j","@tania_v","@oz.kr","@bella.r","@tim.oo","@kira.zz","@raf.m","@sasha.b","@mia.ww"];
+const msgs = ["огонь 🔥","красавчик!","привет из Алматы!","❤️❤️❤️","продолжай!","ты супер","топ контент","смотрю каждый раз","откуда ты?","обожаю такие эфиры","ты лучший!","подписался!","лайк!","красота","уже третий час смотрю 😂","прив!","share please","классно снято","интересно!","поддерживаю!","🔥🔥","зачёт!","давай давай!","мой любимый эфир"];
+const colors = ["#FF2D55","#7F77DD","#1D9E75","#D85A30","#378ADD","#D4537E","#BA7517","#639922","#534AB7","#0F6E56"];
+const hearts = ["❤️","🧡","💛","💜","💙","🩷","🤍","💖"];
+
+let viewers=[], heartCount=0, msgCount=0, seconds=0;
+let live=false, micOn=true, camOn=true, facingMode="user";
+let timerInt, viewerInt, chatInt, heartInt;
+let mediaStream;
+
+const $=id=>document.getElementById(id);
+
+function pad(n){return n<10?'0'+n:n}
+function timeFmt(s){return Math.floor(s/60)+':'+pad(s%60)}
+function rnd(arr){return arr[Math.floor(Math.random()*arr.length)]}
+function rndColor(){return colors[Math.floor(Math.random()*colors.length)]}
+function initials(name){return name.replace('@','').slice(0,2).toUpperCase()}
+
+async function startCamera() {
+  try {
+    mediaStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode, width:{ideal:1280}, height:{ideal:720} },
+      audio: true
+    });
+    $('cam').srcObject = mediaStream;
+    $('cam').style.display = 'block';
+    $('cam-off').style.display = 'none';
+  } catch(e) {
+    $('cam').style.display = 'none';
+    $('cam-off').style.display = 'flex';
+  }
+}
+
+function startLive() {
+  live = true;
+  $('start-screen').style.display = 'none';
+  seconds = 0;
+  timerInt = setInterval(()=>{
+    seconds++;
+    $('timer-badge').textContent = timeFmt(seconds);
+  }, 1000);
+  viewerInt  = setInterval(maybeAddViewer, 2600);
+  chatInt    = setInterval(maybeChat, 3200);
+  heartInt   = setInterval(spawnAutoHeart, 2000);
+  setTimeout(()=>addViewer(), 500);
+  setTimeout(()=>addViewer(), 1300);
+  setTimeout(()=>maybeChat(), 1800);
+}
+
+function addViewer() {
+  const used = new Set(viewers.map(v=>v.name));
+  const pool = names.filter(n=>!used.has(n));
+  if(!pool.length) return;
+  const name = rnd(pool);
+  const color = rndColor();
+  viewers.push({name,color});
+  const count = viewers.length;
+  $('view-count').textContent = count;
+  $('s-viewers').textContent = count;
+  showJoinToast(name, color);
+}
+
+function maybeAddViewer() {
+  if(viewers.length < 20 && Math.random() < 0.7) addViewer();
+}
+
+function showJoinToast(name, color) {
+  const av = $('toast-av');
+  av.textContent = initials(name);
+  av.style.background = color+'33';
+  av.style.color = color;
+  $('toast-text').textContent = name + ' смотрит';
+  const t = $('join-toast');
+  t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'), 2400);
+}
+
+function maybeChat() {
+  if(!viewers.length) return;
+  const v = rnd(viewers);
+  const msg = rnd(msgs);
+  msgCount++;
+  $('s-msgs').textContent = msgCount;
+  const feed = $('chat-feed');
+  const el = document.createElement('div');
+  el.className = 'chat-msg';
+  el.innerHTML = `<div class="msg-avatar" style="background:${v.color}33;color:${v.color}">${initials(v.name)}</div><span class="msg-name" style="color:${v.color}">${v.name}</span><span class="msg-text">${msg}</span>`;
+  feed.appendChild(el);
+  while(feed.children.length > 5) feed.removeChild(feed.firstChild);
+}
+
+function spawnHeart(manual) {
+  heartCount++;
+  $('s-hearts').textContent = heartCount;
+  const layer = $('hearts-layer');
+  const h = document.createElement('div');
+  h.className = 'heart';
+  h.textContent = rnd(hearts);
+  h.style.right = (Math.random()*20)+'px';
+  h.style.animationDelay = manual ? '0s' : (Math.random()*0.4)+'s';
+  layer.appendChild(h);
+  setTimeout(()=>h.remove(), 3000);
+}
+
+function spawnAutoHeart() {
+  if(live && viewers.length) spawnHeart(false);
+}
+
+function endLive() {
+  live = false;
+  clearInterval(timerInt);
+  clearInterval(viewerInt);
+  clearInterval(chatInt);
+  clearInterval(heartInt);
+  if(mediaStream) mediaStream.getTracks().forEach(t=>t.stop());
+  $('e-viewers').textContent = viewers.length;
+  $('e-hearts').textContent = heartCount;
+  $('e-msgs').textContent = msgCount;
+  $('e-time').textContent = timeFmt(seconds);
+  $('end-screen').style.display = 'flex';
+}
+
+// Controls
+$('go-live-btn').onclick = async ()=>{
+  await startCamera();
+  startLive();
+};
+
+$('close-btn').onclick = endLive;
+$('end-btn').onclick   = endLive;
+
+$('heart-btn').onclick = ()=>spawnHeart(true);
+
+$('mic-btn').onclick = function(){
+  micOn = !micOn;
+  if(mediaStream) mediaStream.getAudioTracks().forEach(t=>t.enabled=micOn);
+  this.style.opacity = micOn ? '1' : '0.35';
+};
+
+$('cam-btn').onclick = function(){
+  camOn = !camOn;
+  if(mediaStream) mediaStream.getVideoTracks().forEach(t=>t.enabled=camOn);
+  $('cam').style.visibility = camOn ? 'visible' : 'hidden';
+  this.style.opacity = camOn ? '1' : '0.35';
+};
+
+$('flip-btn').onclick = async function(){
+  facingMode = facingMode==='user' ? 'environment' : 'user';
+  if(mediaStream) mediaStream.getTracks().forEach(t=>t.stop());
+  await startCamera();
+  $('cam').style.transform = facingMode==='user' ? 'scaleX(-1)' : 'scaleX(1)';
+};
+
+// Wake lock
+if('wakeLock' in navigator) {
+  navigator.wakeLock.request('screen').catch(()=>{});
+}
+</script>
+</body>
+</html>
